@@ -15,12 +15,6 @@
   - 「周りに合わせる」を遊べる形にする
   - 実行の記録を、公開できる形に整える
 
-## 作ったもの
-
-- [おちゃ記念ページ](spaces/otya-memorial.html)
-- [おちゃ注ぎチャレンジ](games/otya-pour-challenge.html)
-- [協調花火ゲーム](games/kyoucho-hanabi.html)
-
 ## 公開のルール
 
 - 名前、場所、予定、金額、アカウント情報は載せません。
