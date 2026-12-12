@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>協調花火ゲーム</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --bg:#070b1d; --panel:#121a36; --panel2:#182242; --line:#2a3768;
+    --text:#f5f1e3; --muted:#aab3d6; --gold:#f2c14e; --gold-dark:#2a1e05;
+  }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    -webkit-tap-highlight-color:transparent;
+  }
+  .wrap{ max-width:980px; margin:0 auto; padding:18px 16px 28px; }
+  .topbar{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+  h1{
+    font-family:"Shippori Mincho B1",serif; font-size:clamp(22px,4.5vw,34px);
+    margin:0; letter-spacing:.04em; line-height:1.25;
+  }
+  h1 .accent{ color:var(--gold); }
+  .sub{ color:var(--muted); font-size:14px; margin:4px 0 0; line-height:1.6; }
+  .scorebox{
+    display:flex; align-items:center; gap:14px; background:var(--panel);
+    border:1px solid var(--line); border-radius:16px; padding:8px 14px;
+  }
+  .scorebox .label{ font-size:12px; color:var(--muted); }
+  .scorebox .value{ font-size:24px; font-weight:900; color:var(--gold); min-width:64px; text-align:right; font-variant-numeric:tabular-nums; }
+  .soundbtn{
+    min-height:36px; min-width:44px; border-radius:999px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); font-family:inherit; font-weight:700; font-size:13px; cursor:pointer; padding:6px 12px;
+  }
+  .stage{
+    position:relative; border:1px solid var(--line); border-radius:24px; overflow:hidden;
+    height:clamp(340px,56svh,540px); background:#0b1026;
+  }
+  canvas{ display:block; position:absolute; inset:0; width:100%; height:100%; }
+  .phasepill{
+    position:absolute; top:12px; left:12px; max-width:calc(100% - 130px);
+    background:rgba(7,11,29,.72); border:1px solid rgba(242,193,78,.45); color:var(--text);
+    border-radius:999px; padding:8px 14px; font-weight:700; font-size:14px; line-height:1.4;
+    backdrop-filter:blur(4px);
+  }
+  .dots{ position:absolute; top:16px; right:14px; display:flex; gap:5px; }
+  .dots span{ width:9px; height:9px; border-radius:50%; background:rgba(255,255,255,.22); border:1px solid rgba(255,255,255,.25); }
+  .dots span.done{ background:var(--gold); }
+  .dots span.now{ background:#fff; box-shadow:0 0 8px #fff; }
+  .panel{
+    margin-top:14px; background:var(--panel); border:1px solid var(--line);
+    border-radius:20px; padding:16px;
+  }
+  .neighbors{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
+  .neighbors .cap{ font-size:13px; color:var(--muted); font-weight:700; margin-right:2px; }
+  .chip{
+    display:inline-flex; align-items:center; gap:7px; background:var(--panel2);
+    border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:14px; font-weight:700;
+  }
+  .dot{ width:14px; height:14px; border-radius:50%; flex:none; box-shadow:0 0 8px currentColor; }
+  .colors{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .colorbtn{
+    min-height:58px; border-radius:16px; border:2px solid var(--line); background:var(--panel2);
+    color:var(--text); font-family:inherit; font-size:17px; font-weight:900; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 4px;
+    transition:transform .12s ease, border-color .12s ease, background .12s ease;
+  }
+  .colorbtn .dot{ width:20px; height:20px; }
+  .colorbtn:not(:disabled):hover{ transform:translateY(-2px); }
+  .colorbtn.selected{ border-color:#fff; background:#232f5c; box-shadow:0 0 0 2px rgba(255,255,255,.35), 0 6px 18px rgba(0,0,0,.35); }
+  .colorbtn:disabled{ opacity:.45; cursor:default; }
+  .colorbtn.selected:disabled{ opacity:1; }
+  .launch{
+    width:100%; margin-top:12px; min-height:64px; border:none; border-radius:18px;
+    background:var(--gold); color:var(--gold-dark); font-family:inherit;
+    font-size:21px; font-weight:900; letter-spacing:.08em; cursor:pointer;
+    box-shadow:0 8px 24px rgba(242,193,78,.25);
+    transition:transform .1s ease, opacity .15s ease;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none;
+  }
+  .launch:not(:disabled):active{ transform:scale(.98); }
+  .launch:disabled{ background:#2a3358; color:#7c86ad; box-shadow:none; cursor:default; }
+  .hint{ color:var(--muted); font-size:13px; text-align:center; margin:10px 0 0; line-height:1.6; }
+  .rules{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:4px 0 14px; }
+  .rule{ background:var(--panel2); border:1px solid var(--line); border-radius:16px; padding:14px; }
+  .rule h2{ margin:0 0 8px; font-size:17px; }
+  .rule p{ margin:0; color:var(--muted); font-size:14px; line-height:1.7; }
+  .rule .example{ display:flex; gap:5px; margin:10px 0 2px; align-items:center; flex-wrap:wrap; }
+  .rule .example .dot{ width:16px; height:16px; }
+  .rule .example .plus{ color:var(--muted); font-weight:900; margin:0 2px; }
+  .rule .example .you{ font-size:12px; color:var(--gold); font-weight:900; }
+  .lead{ font-size:16px; line-height:1.8; margin:0 0 14px; }
+  .feedback h2{ margin:0 0 6px; font-size:20px; }
+  .feedback p{ margin:0; color:var(--muted); line-height:1.75; font-size:15px; }
+  .breakdown{ display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+  .breakdown .chip{ font-size:15px; padding:8px 14px; }
+  .breakdown .chip b{ color:var(--gold); }
+  .nextbtn{
+    width:100%; min-height:58px; border:none; border-radius:16px; background:var(--gold);
+    color:var(--gold-dark); font-family:inherit; font-size:18px; font-weight:900; cursor:pointer;
+    touch-action:manipulation;
+  }
+  .result-total{ text-align:center; padding:6px 0 2px; }
+  .result-total .num{ font-size:56px; font-weight:900; color:var(--gold); line-height:1.1; font-variant-numeric:tabular-nums; }
+  .result-total .of{ color:var(--muted); font-size:14px; }
+  .rank{ text-align:center; font-family:"Shippori Mincho B1",serif; font-size:26px; margin:8px 0 4px; }
+  .rankcomment{ text-align:center; color:var(--muted); line-height:1.75; margin:0 0 16px; font-size:15px; }
+  .stats{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px; }
+  .stat{ background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:12px 8px; text-align:center; }
+  .stat .v{ font-size:22px; font-weight:900; }
+  .stat .k{ font-size:12px; color:var(--muted); margin-top:2px; line-height:1.5; }
+  [hidden]{ display:none !important; }
+  @media (max-width:640px){
+    .wrap{ padding:14px 12px 24px; }
+    .topbar{ flex-wrap:nowrap; align-items:flex-start; }
+    .sub{ font-size:12.5px; }
+    .scorebox{ flex:none; gap:8px; padding:6px 10px; }
+    .soundbtn{ padding:4px 9px; font-size:12px; }
+    .stage{ height:clamp(300px,44svh,440px); border-radius:20px; }
+    .rules{ grid-template-columns:1fr; }
+    .stats{ grid-template-columns:repeat(2,1fr); }
+    .colorbtn{ font-size:16px; min-height:54px; gap:6px; }
+    .phasepill{ font-size:13px; }
+    .scorebox .value{ font-size:20px; min-width:52px; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    .colorbtn,.launch{ transition:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>周りに合わせる<span class="accent">花火</span></h1>
+      <p class="sub">同じ色に溶け込む日もあれば、足りない色を補う日もある。全8発、周りを見て打ち上げよう。</p>
+    </div>
+    <div class="scorebox">
+      <div>
+        <div class="label">スコア</div>
+        <div class="value" id="scoreVal">0</div>
+      </div>
+      <button class="soundbtn" id="soundBtn" type="button" aria-pressed="true">音 ON</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <canvas id="sky" aria-label="夜空と花火の打ち上げ場"></canvas>
+    <div class="phasepill" id="phasePill">今夜の花火大会、はじまるよ</div>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+  </div>
+
+  <!-- スタート -->
+  <section class="panel" id="startPanel">
+    <p class="lead">あなたは真ん中の打ち上げ担当。両隣の4人が何色を打ち上げるかを見て、自分の色とタイミングを合わせるゲームだよ。</p>
+    <div class="rules">
+      <div class="rule">
+        <h2>溶け込む</h2>
+        <p>3人以上が同じ色なら、その色に合わせる。空気をそろえるのが協調になる場面。</p>
+        <div class="example" aria-hidden="true">
+          <span class="dot" style="background:#ff5a5f;color:#ff5a5f"></span>
+          <span class="dot" style="background:#ff5a5f;color:#ff5a5f"></span>
+          <span class="dot" style="background:#4da3ff;color:#4da3ff"></span>
+          <span class="dot" style="background:#ff5a5f;color:#ff5a5f"></span>
+          <span class="plus">→</span>
+          <span class="dot" style="background:#ff5a5f;color:#ff5a5f"></span>
+          <span class="you">あなた</span>
+        </div>
+      </div>
+      <div class="rule">
+        <h2>補う</h2>
+        <p>色がバラバラなら、まだ無い色を選ぶ。足りないところを埋めるのが協調になる場面。</p>
+        <div class="example" aria-hidden="true">
+          <span class="dot" style="background:#ff5a5f;color:#ff5a5f"></span>
+          <span class="dot" style="background:#4da3ff;color:#4da3ff"></span>
+          <span class="dot" style="background:#ffd23f;color:#ffd23f"></span>
+          <span class="dot" style="background:#ff5a5f;color:#ff5a5f"></span>
+          <span class="plus">→</span>
+          <span class="dot" style="background:#b388ff;color:#b388ff"></span>
+          <span class="you">あなた</span>
+        </div>
+      </div>
+    </div>
+    <p class="lead" style="margin-bottom:16px">色を選ぶと輪が縮みはじめる。輪が筒に重なった瞬間に「打ち上げ！」を押して、みんなと同時に上げよう。後半ほど輪は速くなるよ。</p>
+    <button class="nextbtn" id="startBtn" type="button">花火大会をはじめる</button>
+  </section>
+
+  <!-- ゲーム中 -->
+  <section class="panel" id="gamePanel" hidden>
+    <div class="neighbors" id="neighborChips"></div>
+    <div class="colors" id="colorBtns" role="group" aria-label="打ち上げる色を選ぶ"></div>
+    <button class="launch" id="launchBtn" type="button" disabled>色を選んでね</button>
+    <p class="hint" id="gameHint">色を選ぶとカウントダウンが始まるよ。キーボードは 1〜4 で色、スペースで打ち上げ。</p>
+  </section>
+
+  <!-- ラウンド結果 -->
+  <section class="panel feedback" id="feedbackPanel" hidden aria-live="polite">
+    <h2 id="feedbackTitle"></h2>
+    <p id="feedbackText"></p>
+    <div class="breakdown" id="breakdown"></div>
+    <button class="nextbtn" id="nextBtn" type="button">次の一発へ</button>
+  </section>
+
+  <!-- 最終結果 -->
+  <section class="panel" id="resultPanel" hidden aria-live="polite">
+    <div class="result-total">
+      <span class="num" id="finalScore">0</span>
+      <span class="of"> / 800 点</span>
+    </div>
+    <div class="rank" id="rankTitle"></div>
+    <p class="rankcomment" id="rankComment"></p>
+    <div class="stats">
+      <div class="stat"><div class="v" id="statBlend">-</div><div class="k">溶け込み<br>（同じ色に合わせた）</div></div>
+      <div class="stat"><div class="v" id="statComp">-</div><div class="k">補い<br>（足りない色を選んだ）</div></div>
+      <div class="stat"><div class="v" id="statTiming">-</div><div class="k">タイミングの<br>平均ズレ</div></div>
+      <div class="stat"><div class="v" id="statPerfect">-</div><div class="k">ぴったり同時<br>（0.08秒以内）</div></div>
+    </div>
+    <button class="nextbtn" id="againBtn" type="button">もう一回打ち上げる</button>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var COLORS = [
+    { id:"red",    name:"赤", hex:"#ff5a5f" },
+    { id:"blue",   name:"青", hex:"#4da3ff" },
+    { id:"yellow", name:"黄", hex:"#ffd23f" },
+    { id:"purple", name:"紫", hex:"#b388ff" }
+  ];
+  var NAMES = ["はる","なつ","あき","ふゆ"];
+  var POS = [0.13, 0.315, 0.50, 0.685, 0.87]; // 左2人, あなた, 右2人
+  var ROUNDS = 8;
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var canvas = document.getElementById("sky");
+  var ctx = canvas.getContext("2d");
+  var W = 0, H = 0, stars = [];
+
+  var phasePill = document.getElementById("phasePill");
+  var dotsEl = document.getElementById("dots");
+  var scoreVal = document.getElementById("scoreVal");
+  var startPanel = document.getElementById("startPanel");
+  var gamePanel = document.getElementById("gamePanel");
+  var feedbackPanel = document.getElementById("feedbackPanel");
+  var resultPanel = document.getElementById("resultPanel");
+  var neighborChips = document.getElementById("neighborChips");
+  var colorBtns = document.getElementById("colorBtns");
+  var launchBtn = document.getElementById("launchBtn");
+  var gameHint = document.getElementById("gameHint");
+
+  // ---- 状態 ----
+  var phase = "start"; // start | choose | countdown | flying | result | end
+  var round = 0, score = 0;
+  var plan = [];            // 各ラウンドの {type, neighbors:[colorIdx x4], correct}
+  var selected = -1;
+  var countdownStart = 0, targetTime = 0, countdownDur = 2600;
+  var pressDelta = null, neighborsLaunched = false, resultAt = 0, lastTickStage = -1;
+  var rockets = [], particles = [];
+  var stats = null;
+  var lastCelebration = 0;
+
+  // ---- 音 ----
+  var audioCtx = null, soundOn = true;
+  document.getElementById("soundBtn").addEventListener("click", function(){
+    soundOn = !soundOn;
+    this.textContent = soundOn ? "音 ON" : "音 OFF";
+    this.setAttribute("aria-pressed", String(soundOn));
+  });
+  function ensureAudio(){
+    if(!audioCtx){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(AC) audioCtx = new AC();
+    }
+    if(audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function tick(freq){
+    if(!soundOn || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.035, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + 0.1);
+  }
+  function pop(big){
+    if(!soundOn || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    var dur = big ? 0.45 : 0.3;
+    var buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+    var data = buf.getChannelData(0);
+    for(var i=0;i<data.length;i++) data[i] = (Math.random()*2-1) * Math.pow(1 - i/data.length, 2);
+    var src = audioCtx.createBufferSource(); src.buffer = buf;
+    var f = audioCtx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = big ? 900 : 650;
+    var g = audioCtx.createGain(); g.gain.value = big ? 0.16 : 0.08;
+    src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+    src.start(t);
+  }
+
+  // ---- キャンバス ----
+  function resize(){
+    var stage = canvas.parentElement;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = stage.clientWidth; H = stage.clientHeight;
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    stars = [];
+    var n = Math.round(W * H / 9000);
+    for(var i=0;i<n;i++){
+      stars.push({ x:Math.random()*W, y:Math.random()*H*0.72, r:Math.random()*1.4+0.4, p:Math.random()*Math.PI*2 });
+    }
+  }
+  window.addEventListener("resize", resize);
+  if(window.ResizeObserver){
+    new ResizeObserver(function(){
+      var stage = canvas.parentElement;
+      if(Math.abs(stage.clientWidth - W) > 1 || Math.abs(stage.clientHeight - H) > 1) resize();
+    }).observe(canvas.parentElement);
+  }
+
+  function groundY(){ return H - 58; }
+
+  function shuffle(a){
+    for(var i=a.length-1;i>0;i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var t=a[i]; a[i]=a[j]; a[j]=t;
+    }
+    return a;
+  }
+
+  // ---- ラウンド計画 ----
+  function makePlan(){
+    var types = shuffle(["blend","blend","blend","blend","comp","comp","comp","comp"]);
+    plan = types.map(function(type){
+      var neighbors, correct;
+      if(type === "blend"){
+        correct = Math.floor(Math.random()*4);
+        var others = [0,1,2,3].filter(function(c){ return c!==correct; });
+        var odd = others[Math.floor(Math.random()*3)];
+        neighbors = [correct, correct, correct, odd];
+        if(Math.random() < 0.18) neighbors = [correct, correct, correct, correct];
+      } else {
+        correct = Math.floor(Math.random()*4); // 足りない色
+        var present = [0,1,2,3].filter(function(c){ return c!==correct; });
+        var dup = present[Math.floor(Math.random()*3)];
+        neighbors = present.concat([dup]);
+      }
+      shuffle(neighbors);
+      return { type:type, neighbors:neighbors, correct:correct };
+    });
+  }
+
+  // ---- UI ----
+  function renderDots(){
+    dotsEl.innerHTML = "";
+    for(var i=0;i<ROUNDS;i++){
+      var s = document.createElement("span");
+      if(phase !== "start" && i < round) s.className = "done";
+      else if(phase !== "start" && phase !== "end" && i === round) s.className = "now";
+      else if(phase === "end") s.className = "done";
+      dotsEl.appendChild(s);
+    }
+  }
+  function setPill(text){ phasePill.textContent = text; }
+  function setScore(){ scoreVal.textContent = String(score); }
+
+  function buildColorButtons(){
+    colorBtns.innerHTML = "";
+    COLORS.forEach(function(c, i){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "colorbtn";
+      b.innerHTML = '<span class="dot" style="background:'+c.hex+';color:'+c.hex+'"></span>' + c.name;
+      b.setAttribute("aria-label", c.name + "色で打ち上げる");
+      b.addEventListener("click", function(){ chooseColor(i); });
+      colorBtns.appendChild(b);
+    });
+  }
+  function refreshColorButtons(enabled){
+    var btns = colorBtns.children;
+    for(var i=0;i<btns.length;i++){
+      btns[i].disabled = !enabled;
+      btns[i].classList.toggle("selected", i === selected);
+    }
+  }
+  function renderNeighborChips(){
+    var p = plan[round];
+    var html = '<span class="cap">周りの予定</span>';
+    p.neighbors.forEach(function(ci, i){
+      var c = COLORS[ci];
+      html += '<span class="chip">' + NAMES[i] +
+        ' <span class="dot" style="background:'+c.hex+';color:'+c.hex+'"></span>' + c.name + '</span>';
+    });
+    neighborChips.innerHTML = html;
+  }
+
+  // ---- ゲーム進行 ----
+  function startGame(){
+    ensureAudio();
+    makePlan();
+    round = 0; score = 0; setScore();
+    stats = { blendOk:0, blendTotal:0, compOk:0, compTotal:0, deltas:[], perfect:0 };
+    rockets = []; particles = [];
+    startPanel.hidden = true;
+    resultPanel.hidden = true;
+    feedbackPanel.hidden = true;
+    gamePanel.hidden = false;
+    beginRound();
+  }
+
+  function beginRound(){
+    phase = "choose";
+    selected = -1;
+    pressDelta = null;
+    neighborsLaunched = false;
+    feedbackPanel.hidden = true;
+    gamePanel.hidden = false;
+    renderNeighborChips();
+    refreshColorButtons(true);
+    launchBtn.disabled = true;
+    launchBtn.textContent = "色を選んでね";
+    gameHint.textContent = "色を選ぶとカウントダウンが始まるよ。キーボードは 1〜4 で色、スペースで打ち上げ。";
+    setPill("第" + (round+1) + "発目 — 周りを見て、色を選んで");
+    renderDots();
+  }
+
+  function chooseColor(i){
+    if(phase !== "choose") return;
+    ensureAudio();
+    selected = i;
+    refreshColorButtons(false);
+    countdownDur = Math.max(1750, 2850 - round * 150);
+    var now = performance.now();
+    countdownStart = now + 450;
+    targetTime = countdownStart + countdownDur;
+    lastTickStage = -1;
+    phase = "countdown";
+    launchBtn.disabled = false;
+    launchBtn.textContent = "打ち上げ！";
+    gameHint.textContent = "輪が筒に重なった瞬間に押して。早すぎても遅すぎてもズレちゃう。";
+    setPill(COLORS[i].name + "でいくね — 輪が重なったら打ち上げ！");
+    tick(660);
+  }
+
+  function launchRocket(slot, colorIdx, isPlayer){
+    var x = POS[slot] * W;
+    rockets.push({
+      x:x, y:groundY() - 14,
+      targetY: isPlayer ? H*0.20 : H*(0.16 + Math.random()*0.20),
+      start:performance.now(), dur:750,
+      color:COLORS[colorIdx].hex, isPlayer:!!isPlayer
+    });
+  }
+
+  function launchNeighbors(){
+    neighborsLaunched = true;
+    var p = plan[round];
+    var slots = [0,1,3,4];
+    p.neighbors.forEach(function(ci, i){ launchRocket(slots[i], ci, false); });
+  }
+
+  function pressLaunch(){
+    if(phase !== "countdown") return;
+    var now = performance.now();
+    pressDelta = now - targetTime;
+    launchRocket(2, selected, true);
+    phase = "flying";
+    launchBtn.disabled = true;
+    launchBtn.textContent = "打ち上げた！";
+    resultAt = Math.max(targetTime, now) + 1750;
+    setPill("いけー！");
+  }
+
+  function missLaunch(){
+    pressDelta = null;
+    phase = "flying";
+    launchBtn.disabled = true;
+    launchBtn.textContent = "置いていかれた…";
+    resultAt = performance.now() + 1100;
+    setPill("あっ、みんな上がっちゃった…");
+  }
+
+  function finishRound(){
+    phase = "result";
+    var p = plan[round];
+    var colorOk = selected === p.correct;
+    var colorScore = colorOk ? 50 : 10;
+    var timingScore = 0;
+    if(pressDelta !== null){
+      timingScore = Math.max(0, Math.round(50 - Math.abs(pressDelta) / 14));
+      stats.deltas.push(Math.abs(pressDelta));
+      if(Math.abs(pressDelta) <= 80) stats.perfect++;
+    }
+    if(p.type === "blend"){ stats.blendTotal++; if(colorOk) stats.blendOk++; }
+    else { stats.compTotal++; if(colorOk) stats.compOk++; }
+    var gained = colorScore + timingScore;
+    score += gained; setScore();
+
+    // 色の理由
+    var correctName = COLORS[p.correct].name;
+    var reason;
+    if(p.type === "blend"){
+      var count = p.neighbors.filter(function(c){ return c === p.correct; }).length;
+      reason = "周りの" + count + "人が" + correctName + "だったから、ここは同じ色で溶け込む場面。";
+    } else {
+      var present = [0,1,2,3].filter(function(c){ return c !== p.correct; })
+        .map(function(c){ return COLORS[c].name; }).join("・");
+      reason = "周りには" + present + "が揃ってて、" + correctName + "だけ無かった。足りない色を補う場面。";
+    }
+    var title;
+    if(colorOk && pressDelta !== null && Math.abs(pressDelta) <= 80) title = "完璧な協調！";
+    else if(colorOk) title = "色の読み、ばっちり";
+    else if(timingScore >= 40) title = "タイミングは合ってた";
+    else title = "ちょっと空回り";
+
+    var timingText;
+    if(pressDelta === null){
+      timingText = "打ち上げられず、みんなに置いていかれちゃった。次は輪が重なる前に構えておこう。";
+    } else {
+      var ms = Math.round(Math.abs(pressDelta));
+      var dir = pressDelta < 0 ? "早い" : "遅い";
+      if(ms <= 80) timingText = "タイミングは" + ms + "ミリ秒差でほぼ同時。息ぴったりだったね。";
+      else if(ms <= 200) timingText = "タイミングは" + ms + "ミリ秒" + dir + "かったけど、かなり合ってたよ。";
+      else if(ms <= 400) timingText = "タイミングは" + ms + "ミリ秒" + dir + "かった。あと少しで揃う。";
+      else timingText = "タイミングは" + ms + "ミリ秒" + dir + "かった。周りの動きをよく見てみよう。";
+    }
+
+    document.getElementById("feedbackTitle").textContent = title;
+    document.getElementById("feedbackText").textContent =
+      (colorOk ? "正解は" + correctName + "。" : "正解は" + correctName + "だったよ。") + reason + " " + timingText;
+    document.getElementById("breakdown").innerHTML =
+      '<span class="chip">色 <b>' + colorScore + ' / 50</b></span>' +
+      '<span class="chip">タイミング <b>' + timingScore + ' / 50</b></span>' +
+      '<span class="chip">この一発 <b>+' + gained + '点</b></span>';
+
+    gamePanel.hidden = true;
+    feedbackPanel.hidden = false;
+    document.getElementById("nextBtn").textContent =
+      round === ROUNDS - 1 ? "結果を見る" : "次の一発へ（第" + (round+2) + "発目）";
+    setPill("第" + (round+1) + "発目、終了");
+    renderDots();
+  }
+
+  function showResult(){
+    phase = "end";
+    feedbackPanel.hidden = true;
+    gamePanel.hidden = true;
+    resultPanel.hidden = false;
+    document.getElementById("finalScore").textContent = String(score);
+
+    var rank, comment;
+    if(score >= 680){ rank = "空気読みの花火師"; comment = "溶け込むときと補うときの見分けが完璧。周りが安心して打ち上げられる存在だね。"; }
+    else if(score >= 540){ rank = "よく周りが見えてる人"; comment = "かなり協調できてる。あとはタイミングをもう少しだけ詰めれば、完璧な一斉打ち上げになるよ。"; }
+    else if(score >= 380){ rank = "あと一歩で調和する人"; comment = "合わせようとする気持ちは伝わってる。次は「同じにする場面」と「足りないものを足す場面」を分けて見てみよう。"; }
+    else { rank = "自由奔放な花火師"; comment = "周りとはズレてたけど、自分の色はしっかり出てた。それも花火の楽しさ。次は少しだけ周りを見てみよう。"; }
+
+    // 得意・不得意のひとこと
+    if(stats.blendOk === stats.blendTotal && stats.compOk < stats.compTotal){
+      comment += " 溶け込むのは得意みたい。次は足りない色を探す練習だね。";
+    } else if(stats.compOk === stats.compTotal && stats.blendOk < stats.blendTotal){
+      comment += " 補うのは得意みたい。次は思い切って周りに合わせてみよう。";
+    }
+
+    document.getElementById("rankTitle").textContent = rank;
+    document.getElementById("rankComment").textContent = comment;
+    document.getElementById("statBlend").textContent = stats.blendOk + " / " + stats.blendTotal;
+    document.getElementById("statComp").textContent = stats.compOk + " / " + stats.compTotal;
+    if(stats.deltas.length){
+      var avg = stats.deltas.reduce(function(a,b){ return a+b; }, 0) / stats.deltas.length;
+      document.getElementById("statTiming").textContent = Math.round(avg) + "ms";
+    } else {
+      document.getElementById("statTiming").textContent = "-";
+    }
+    document.getElementById("statPerfect").textContent = stats.perfect + " 回";
+    setPill("花火大会、おしまい。おつかれさま");
+    renderDots();
+    lastCelebration = 0;
+  }
+
+  document.getElementById("startBtn").addEventListener("click", startGame);
+  document.getElementById("againBtn").addEventListener("click", startGame);
+  document.getElementById("nextBtn").addEventListener("click", function(){
+    if(round === ROUNDS - 1) showResult();
+    else { round++; beginRound(); }
+  });
+  launchBtn.addEventListener("click", pressLaunch);
+  document.addEventListener("keydown", function(e){
+    if(e.code === "Space" && phase === "countdown"){
+      e.preventDefault();
+      pressLaunch();
+    } else if(phase === "choose" && ["1","2","3","4"].indexOf(e.key) >= 0){
+      chooseColor(parseInt(e.key, 10) - 1);
+    }
+  });
+
+  // ---- 花火 ----
+  function explode(x, y, hex, big){
+    pop(big);
+    var n = reduced ? 36 : (big ? 110 : 75);
+    for(var i=0;i<n;i++){
+      var ang = (i / n) * Math.PI * 2 + Math.random()*0.12;
+      var speed = (big ? 2.6 : 2.1) * (0.55 + Math.random()*0.65) * (Math.min(W,H)/420 + 0.4);
+      particles.push({
+        x:x, y:y,
+        vx:Math.cos(ang)*speed, vy:Math.sin(ang)*speed,
+        life:1, decay:0.008 + Math.random()*0.010,
+        color: Math.random() < 0.18 ? "#fff6d8" : hex,
+        size: big ? 2.4 : 2.0
+      });
+    }
+  }
+
+  function update(now){
+    // カウントダウンの刻み音と自動進行
+    if(phase === "countdown" || phase === "flying"){
+      if(phase === "countdown"){
+        var remain = targetTime - now;
+        var stage = remain > countdownDur*0.75 ? 0 : remain > countdownDur*0.5 ? 1 : remain > countdownDur*0.25 ? 2 : remain > 0 ? 3 : 4;
+        if(stage !== lastTickStage && remain <= countdownDur){
+          lastTickStage = stage;
+          tick(stage === 4 ? 1180 : 880);
+        }
+        if(now > targetTime + 750 && !neighborsLaunched){ /* 下で処理 */ }
+        if(now > targetTime + 750) missLaunch();
+      }
+      if(now >= targetTime && !neighborsLaunched && phase !== "result") launchNeighbors();
+      if(phase === "flying" && now >= resultAt) finishRound();
+    }
+    // 結果画面のお祝い花火
+    if(phase === "end" && now - lastCelebration > 650){
+      lastCelebration = now;
+      var slot = Math.floor(Math.random()*5);
+      launchRocket(slot, Math.floor(Math.random()*4), slot === 2);
+    }
+    // ロケット
+    for(var i=rockets.length-1;i>=0;i--){
+      var r = rockets[i];
+      var t = (now - r.start) / r.dur;
+      if(t >= 1){
+        explode(r.x, r.targetY, r.color, r.isPlayer);
+        rockets.splice(i,1);
+      } else {
+        var startY = groundY() - 14;
+        r.y = startY + (r.targetY - startY) * (1 - Math.pow(1-t, 2));
+        if(!reduced && Math.random() < 0.8){
+          particles.push({ x:r.x+(Math.random()-0.5)*3, y:r.y+4, vx:(Math.random()-0.5)*0.4, vy:0.7,
+            life:0.7, decay:0.05, color:"#ffd98a", size:1.4 });
+        }
+      }
+    }
+    // 粒子
+    for(var j=particles.length-1;j>=0;j--){
+      var p = particles[j];
+      p.x += p.vx; p.y += p.vy;
+      p.vy += 0.022; p.vx *= 0.985; p.vy *= 0.99;
+      p.life -= p.decay;
+      if(p.life <= 0) particles.splice(j,1);
+    }
+  }
+
+  // ---- 描画 ----
+  function drawFigure(x, gy, isPlayer, idx, now){
+    var bob = (phase === "countdown") ? Math.sin(now/140 + idx) * 1.6 : 0;
+    var bodyColors = ["#3d5a80","#7d4a63","#f2c14e","#4a7d5c","#5c4a7d"];
+    // 体（浴衣っぽい三角）
+    ctx.fillStyle = isPlayer ? "#8a5a2b" : bodyColors[idx];
+    ctx.beginPath();
+    ctx.moveTo(x, gy - 34 + bob);
+    ctx.lineTo(x - 13, gy + 2);
+    ctx.lineTo(x + 13, gy + 2);
+    ctx.closePath(); ctx.fill();
+    // 帯
+    ctx.fillStyle = isPlayer ? "#f2c14e" : "rgba(255,255,255,.55)";
+    ctx.fillRect(x - 8, gy - 16 + bob, 16, 4);
+    // 頭
+    ctx.fillStyle = "#e8c39a";
+    ctx.beginPath(); ctx.arc(x, gy - 42 + bob, 8.5, 0, Math.PI*2); ctx.fill();
+    // 髪
+    ctx.fillStyle = "#23202b";
+    ctx.beginPath(); ctx.arc(x, gy - 45 + bob, 8.5, Math.PI, Math.PI*2); ctx.fill();
+    if(idx % 2 === 0){ ctx.beginPath(); ctx.arc(x + 7, gy - 51 + bob, 3.6, 0, Math.PI*2); ctx.fill(); }
+    // 名前
+    ctx.fillStyle = isPlayer ? "#f2c14e" : "rgba(245,241,227,.75)";
+    ctx.font = (isPlayer ? "900 " : "700 ") + "12px 'Zen Maru Gothic', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(isPlayer ? "あなた" : NAMES[idx < 2 ? idx : idx - 1], x, gy + 34);
+  }
+
+  function drawBubble(x, y, colorIdx, isPlayer){
+    ctx.fillStyle = "rgba(245,241,227,.95)";
+    ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + 13); ctx.lineTo(x + 4, y + 13); ctx.lineTo(x, y + 21);
+    ctx.closePath(); ctx.fill();
+    if(colorIdx >= 0){
+      ctx.fillStyle = COLORS[colorIdx].hex;
+      ctx.beginPath(); ctx.arc(x, y, 9.5, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.75)";
+      ctx.beginPath(); ctx.arc(x - 3, y - 3, 2.6, 0, Math.PI*2); ctx.fill();
+    } else {
+      ctx.fillStyle = "#5a648f";
+      ctx.font = "900 15px 'Zen Maru Gothic', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("？", x, y + 1);
+      ctx.textBaseline = "alphabetic";
+    }
+    if(isPlayer){
+      ctx.strokeStyle = "#f2c14e"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI*2); ctx.stroke();
+    }
+  }
+
+  function draw(now){
+    // 空
+    var grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#070d26");
+    grad.addColorStop(0.65, "#101a42");
+    grad.addColorStop(1, "#1b2650");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 星
+    for(var i=0;i<stars.length;i++){
+      var s = stars[i];
+      var a = 0.35 + 0.4 * (0.5 + 0.5 * Math.sin(now/900 + s.p));
+      ctx.fillStyle = "rgba(255,250,230," + a.toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+    }
+    // 月
+    var mx = W - 52, my = 56;
+    ctx.fillStyle = "#f7ead0";
+    ctx.beginPath(); ctx.arc(mx, my, 21, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#0a1130";
+    ctx.beginPath(); ctx.arc(mx + 9, my - 5, 18, 0, Math.PI*2); ctx.fill();
+
+    var gy = groundY();
+    // 遠くの山
+    ctx.fillStyle = "#141e42";
+    ctx.beginPath();
+    ctx.moveTo(0, gy + 6);
+    ctx.quadraticCurveTo(W*0.18, gy - 66, W*0.38, gy - 8);
+    ctx.quadraticCurveTo(W*0.55, gy - 52, W*0.72, gy - 14);
+    ctx.quadraticCurveTo(W*0.88, gy - 58, W, gy - 6);
+    ctx.lineTo(W, H); ctx.lineTo(0, H);
+    ctx.closePath(); ctx.fill();
+    // 地面
+    ctx.fillStyle = "#0d1531";
+    ctx.beginPath();
+    ctx.moveTo(0, gy + 10);
+    ctx.quadraticCurveTo(W*0.5, gy - 4, W, gy + 10);
+    ctx.lineTo(W, H); ctx.lineTo(0, H);
+    ctx.closePath(); ctx.fill();
+
+    var showBubbles = (phase === "choose" || phase === "countdown" || phase === "flying" || phase === "start");
+    var p = plan[round];
+
+    for(var slot=0; slot<5; slot++){
+      var x = POS[slot] * W;
+      var isPlayer = slot === 2;
+      // 打ち上げ筒
+      var tubeW = isPlayer ? 26 : 22, tubeH = isPlayer ? 30 : 26;
+      ctx.fillStyle = isPlayer ? "#5a4632" : "#2c3866";
+      ctx.beginPath();
+      ctx.moveTo(x - tubeW/2, gy + 4);
+      ctx.lineTo(x - tubeW/2 + 3, gy + 4 - tubeH);
+      ctx.lineTo(x + tubeW/2 - 3, gy + 4 - tubeH);
+      ctx.lineTo(x + tubeW/2, gy + 4);
+      ctx.closePath(); ctx.fill();
+      // 筒の口の光
+      var rimColor = null;
+      if(phase !== "start" && p){
+        if(isPlayer && selected >= 0) rimColor = COLORS[selected].hex;
+        if(!isPlayer) rimColor = COLORS[p.neighbors[slot < 2 ? slot : slot - 1]].hex;
+      }
+      ctx.fillStyle = rimColor || "rgba(255,255,255,.25)";
+      ctx.beginPath();
+      ctx.ellipse(x, gy + 4 - tubeH, tubeW/2 - 3, 3.6, 0, 0, Math.PI*2);
+      ctx.fill();
+
+      var figOff = Math.min(28, W * 0.052);
+      drawFigure(x + (isPlayer ? figOff + 2 : (slot < 2 ? -figOff : figOff)), gy + 2, isPlayer, slot, now);
+
+      if(showBubbles){
+        var ci = -1;
+        if(phase !== "start" && p){
+          ci = isPlayer ? selected : p.neighbors[slot < 2 ? slot : slot - 1];
+        }
+        drawBubble(x, gy - 78, ci, isPlayer);
+      }
+    }
+
+    // 縮む輪（タイミングの目安）
+    if(phase === "countdown"){
+      var px = POS[2] * W, py = gy - 12;
+      var prog = 1 - (targetTime - now) / countdownDur;
+      prog = Math.max(0, Math.min(1.12, prog));
+      var radius = 104 + (27 - 104) * Math.min(1, prog);
+      // 目標の円
+      ctx.strokeStyle = "rgba(242,193,78,.85)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.arc(px, py, 27, 0, Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]);
+      // 縮む輪
+      var close = prog > 0.86;
+      ctx.strokeStyle = close ? "#ffffff" : "rgba(255,255,255,.8)";
+      ctx.lineWidth = close ? 4 : 3;
+      ctx.shadowColor = close ? "#f2c14e" : "transparent";
+      ctx.shadowBlur = close ? 16 : 0;
+      ctx.beginPath(); ctx.arc(px, py, Math.max(20, radius), 0, Math.PI*2); ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // ロケットと粒子
+    ctx.globalCompositeOperation = "lighter";
+    rockets.forEach(function(r){
+      ctx.fillStyle = "#fff3cf";
+      ctx.shadowColor = r.color; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(r.x, r.y, 3.2, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+    particles.forEach(function(pt){
+      ctx.globalAlpha = Math.max(0, pt.life);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI*2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function loop(now){
+    var stageEl = canvas.parentElement;
+    if(Math.abs(stageEl.clientWidth - W) > 1 || Math.abs(stageEl.clientHeight - H) > 1) resize();
+    update(now);
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  buildColorButtons();
+  resize();
+  renderDots();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
